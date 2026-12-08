@@ -1,0 +1,86 @@
+package com.example.core
+
+object Strings {
+    fun get(lang: AppLanguage, key: String): String {
+        val map = if (lang == AppLanguage.SW) sw else en
+        return map[key] ?: en[key] ?: key
+    }
+
+    private val en = mapOf(
+        "app_title" to "Project Earth",
+        "subtitle_kayanga" to "Living Planet Simulation • Kayanga, Karagwe",
+        "sign_in_google" to "Sign in with Google",
+        "sign_out" to "Sign Out",
+        "nav_world" to "World",
+        "nav_residents" to "Residents",
+        "nav_society" to "Society",
+        "nav_system" to "System",
+        "creator_title" to "Character Creation",
+        "mode_custom" to "Mode A: Custom",
+        "mode_preset" to "Mode B: Predefined",
+        "mode_guided" to "Mode C: Guided",
+        "step_appearance" to "1. Appearance",
+        "step_profile" to "2. Profile",
+        "step_confirm" to "3. Confirm",
+        "step_location" to "4. Start Location",
+        "step_enter" to "5. Enter World",
+        "enter_kayanga" to "Enter Living World",
+        "no_compulsory_mission" to "Free exploration: no compulsory quests or assigned destiny.",
+        "neutral_stats_note" to "Appearance, gender, nationality, and background never determine abilities or social value.",
+        "gazetteer_hint" to "Search offline gazetteer (Kayanga, Tanzania, Tokyo...)",
+        "enter_building" to "Enter",
+        "exit_building" to "Exit Building",
+        "non_enterable" to "Visual structure only (locked / not enterable)",
+        "board_vehicle" to "Board Vehicle",
+        "exit_vehicle" to "Exit Vehicle",
+        "talk_resident" to "Talk",
+        "inspect_resident" to "Inspect",
+        "ledger_balanced" to "Double-Entry Invariant: Debits == Credits",
+        "legal_disclaimer" to "Simulation approximation, not legal advice (TZ-KAG-KAR Ruleset v1)",
+        "suspicion_not_guilt" to "Suspicion is never guilt. Observation, Suspicion, Investigation, Enforcement & Judgment are distinct records.",
+        "run_legal_scenario" to "Run Theft -> Trial E2E Scenario",
+        "run_economy_soak" to "Run 1,000-Day Economy Soak",
+        "run_24h_day" to "Run 24h Autonomous AI Day",
+        "offline_pack" to "Offline Kayanga Region Pack: Cached",
+        "attribution" to "© OpenStreetMap (ODbL) • Copernicus GLO-30 • Natural Earth"
+    )
+
+    private val sw = mapOf(
+        "app_title" to "Mradi wa Dunia",
+        "subtitle_kayanga" to "Uigaji wa Sayari Hai • Kayanga, Karagwe",
+        "sign_in_google" to "Ingia na Google",
+        "sign_out" to "Toka",
+        "nav_world" to "Dunia",
+        "nav_residents" to "Wakazi",
+        "nav_society" to "Jamii",
+        "nav_system" to "Mfumo",
+        "creator_title" to "Uundaji wa Mhusika",
+        "mode_custom" to "Njia A: Binafsi",
+        "mode_preset" to "Njia B: Tayari",
+        "mode_guided" to "Njia C: Mwongozo",
+        "step_appearance" to "1. Muonekano",
+        "step_profile" to "2. Wasifu",
+        "step_confirm" to "3. Thibitisha",
+        "step_location" to "4. Eneo la Kuanzia",
+        "step_enter" to "5. Ingia Duniani",
+        "enter_kayanga" to "Ingia Ulimwengu Hai",
+        "no_compulsory_mission" to "Uchunguzi huru: hakuna misheni ya lazima.",
+        "neutral_stats_note" to "Muonekano, jinsia, uraia na historia haviamui uwezo au thamani ya kijamii.",
+        "gazetteer_hint" to "Tafuta mahali nje ya mtandao (Kayanga, Tanzania, Tokyo...)",
+        "enter_building" to "Ingia Ndani",
+        "exit_building" to "Toka Jengoni",
+        "non_enterable" to "Jengo la mwonekano tu (halina njia ya kuingia)",
+        "board_vehicle" to "Panda Chombo",
+        "exit_vehicle" to "Shuka Chombo",
+        "talk_resident" to "Zungumza",
+        "inspect_resident" to "Kagua",
+        "ledger_balanced" to "Mizania ya Leja Mbili: Debiti == Krediti",
+        "legal_disclaimer" to "Makadirio ya uigaji tu, si ushauri wa kisheria (Sheria TZ-KAG-KAR v1)",
+        "suspicion_not_guilt" to "Tuhuma si hatia. Ushahidi, Tuhuma, Uchunguzi, Kukamatwa na Hukumu ni kumbukumbu tofauti.",
+        "run_legal_scenario" to "Endesha Kesi ya Wizi -> Hukumu",
+        "run_economy_soak" to "Pima Uchumi Siku 1,000",
+        "run_24h_day" to "Endesha Siku ya AI Saa 24",
+        "offline_pack" to "Kifurushi cha Kayanga Nje ya Mtandao: Kimehifadhiwa",
+        "attribution" to "© OpenStreetMap (ODbL) • Copernicus GLO-30 • Natural Earth"
+    )
+}

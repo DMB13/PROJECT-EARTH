@@ -1,0 +1,6 @@
+{
+  "name": "Project Earth",
+  "description": "Living planet simulation anchored in Kayanga, Tanzania with real-world geodesy, character creation, autonomous AI residents, double-entry TZS economy, and jurisdiction-based legal engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

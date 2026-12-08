@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User language, accessibility, and active character selection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["EN", "SW"],
+          "description": "Active UI and simulation language."
+        },
+        "highContrast": {
+          "type": "boolean",
+          "description": "High contrast accessibility mode."
+        },
+        "reducedMotion": {
+          "type": "boolean",
+          "description": "Reduced motion accessibility mode."
+        },
+        "colorBlindSafe": {
+          "type": "boolean",
+          "description": "Color-blind safe palette indicator."
+        },
+        "textScale": {
+          "type": "number",
+          "description": "UI text scale factor."
+        },
+        "activeCharacterId": {
+          "type": "string",
+          "description": "Optional active character document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": [
+        "userId",
+        "language",
+        "highContrast",
+        "reducedMotion",
+        "colorBlindSafe",
+        "textScale",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Player-created fictional character profile, appearance, position, and inventory.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "Fictional first name."
+        },
+        "surname": {
+          "type": "string",
+          "description": "Fictional surname."
+        },
+        "gender": {
+          "type": "string",
+          "description": "Character gender identity."
+        },
+        "birthYear": {
+          "type": "integer",
+          "description": "Year of birth."
+        },
+        "nationality": {
+          "type": "string",
+          "description": "Independent character nationality."
+        },
+        "birthplace": {
+          "type": "string",
+          "description": "Independent birthplace."
+        },
+        "primaryLanguage": {
+          "type": "string",
+          "enum": ["EN", "SW"],
+          "description": "Character primary spoken language."
+        },
+        "occupation": {
+          "type": "string",
+          "description": "Selected or current occupation."
+        },
+        "simIdCode": {
+          "type": "string",
+          "description": "Fictional simulation identity code."
+        },
+        "startLocationName": {
+          "type": "string",
+          "description": "Starting location label."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude in decimal degrees."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude in decimal degrees."
+        },
+        "elevationMeters": {
+          "type": "number",
+          "description": "Terrain elevation in meters."
+        },
+        "insideBuildingId": {
+          "type": "string",
+          "description": "Optional ID of building currently entered."
+        },
+        "appearanceJson": {
+          "type": "string",
+          "description": "Serialized v1 appearance attributes."
+        },
+        "profileJson": {
+          "type": "string",
+          "description": "Serialized v1 background and civil identity profile."
+        },
+        "inventoryJson": {
+          "type": "string",
+          "description": "Serialized inventory item stacks."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": [
+        "userId",
+        "firstName",
+        "surname",
+        "gender",
+        "birthYear",
+        "nationality",
+        "birthplace",
+        "primaryLanguage",
+        "occupation",
+        "simIdCode",
+        "startLocationName",
+        "latitude",
+        "longitude",
+        "elevationMeters",
+        "appearanceJson",
+        "profileJson",
+        "inventoryJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorldSnapshot": {
+      "title": "WorldSnapshot",
+      "description": "Authoritative persisted simulation snapshot for clock, weather, AI residents, ledger, legal cases, and world event log.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Deterministic simulation RNG seed."
+        },
+        "worldEpochMinutes": {
+          "type": "integer",
+          "description": "Elapsed world clock minutes."
+        },
+        "timeScale": {
+          "type": "integer",
+          "description": "World clock acceleration multiplier."
+        },
+        "weatherCondition": {
+          "type": "string",
+          "enum": ["CLEAR", "CLOUDY", "RAIN", "STORM"],
+          "description": "Current regional weather state."
+        },
+        "temperatureC": {
+          "type": "number",
+          "description": "Current altitude-adjusted temperature in Celsius."
+        },
+        "residentsJson": {
+          "type": "string",
+          "description": "Serialized autonomous AI residents and episodic memories."
+        },
+        "ledgerJson": {
+          "type": "string",
+          "description": "Serialized double-entry TZS ledger accounts and journals."
+        },
+        "legalCasesJson": {
+          "type": "string",
+          "description": "Serialized incidents, witness reports, investigations, and rulings."
+        },
+        "eventLogJson": {
+          "type": "string",
+          "description": "Serialized append-only world event log."
+        },
+        "worldFlagsJson": {
+          "type": "string",
+          "description": "Serialized market prices, parcels, and vehicles."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": [
+        "userId",
+        "seed",
+        "worldEpochMinutes",
+        "timeScale",
+        "weatherCondition",
+        "temperatureC",
+        "residentsJson",
+        "ledgerJson",
+        "legalCasesJson",
+        "eventLogJson",
+        "worldFlagsJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedTrade": {
+      "title": "SharedTrade",
+      "description": "Multiplayer trade offer or proximity dispatch between two authenticated players.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "Sender user UID."
+        },
+        "recipientUid": {
+          "type": "string",
+          "description": "Recipient user UID."
+        },
+        "participantUids": {
+          "type": "string",
+          "description": "Array of exactly two participant UIDs (senderUid, recipientUid)."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Fictional sender character name."
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Offered item or contract title."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Item quantity."
+        },
+        "priceTzs": {
+          "type": "integer",
+          "description": "Offer price in integer TZS."
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional short note."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "ACCEPTED", "DECLINED", "CANCELLED"],
+          "description": "Trade offer lifecycle status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": [
+        "senderUid",
+        "recipientUid",
+        "participantUids",
+        "senderName",
+        "itemName",
+        "quantity",
+        "priceTzs",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User accessibility, language, and active character configuration."
+    },
+    "/users/{userId}/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "User-owned fictional characters with profile, appearance, and position."
+    },
+    "/users/{userId}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/WorldSnapshot" },
+      "description": "Persisted Project Earth simulation state for the user."
+    },
+    "/shared_trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/SharedTrade" },
+      "description": "Participant-scoped multiplayer trade offers in Kayanga."
+    }
+  }
+}

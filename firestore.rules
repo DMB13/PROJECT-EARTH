@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserSettings(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.language in ['EN', 'SW'] &&
+             data.highContrast is bool &&
+             data.reducedMotion is bool &&
+             data.colorBlindSafe is bool &&
+             data.textScale is number && data.textScale >= 0.85 && data.textScale <= 1.4 &&
+             (!('activeCharacterId' in data) || (data.activeCharacterId is string && data.activeCharacterId.size() <= 128));
+    }
+
+    function isValidCharacter(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 50 &&
+             data.surname is string && data.surname.size() >= 1 && data.surname.size() <= 50 &&
+             data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 30 &&
+             data.birthYear is int && data.birthYear >= 1920 && data.birthYear <= 2030 &&
+             data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 60 &&
+             data.birthplace is string && data.birthplace.size() >= 2 && data.birthplace.size() <= 80 &&
+             data.primaryLanguage in ['EN', 'SW'] &&
+             data.occupation is string && data.occupation.size() >= 2 && data.occupation.size() <= 60 &&
+             data.simIdCode is string && data.simIdCode.size() >= 4 && data.simIdCode.size() <= 32 &&
+             data.startLocationName is string && data.startLocationName.size() >= 2 && data.startLocationName.size() <= 80 &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.elevationMeters is number && data.elevationMeters >= -500.0 && data.elevationMeters <= 9000.0 &&
+             (!('insideBuildingId' in data) || (data.insideBuildingId is string && data.insideBuildingId.size() <= 128)) &&
+             data.appearanceJson is string && data.appearanceJson.size() >= 2 && data.appearanceJson.size() <= 4000 &&
+             data.profileJson is string && data.profileJson.size() >= 2 && data.profileJson.size() <= 4000 &&
+             data.inventoryJson is string && data.inventoryJson.size() >= 2 && data.inventoryJson.size() <= 8000;
+    }
+
+    function isValidWorldSnapshot(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.seed is int &&
+             data.worldEpochMinutes is int && data.worldEpochMinutes >= 0 &&
+             data.timeScale is int && data.timeScale >= 1 && data.timeScale <= 1440 &&
+             data.weatherCondition in ['CLEAR', 'CLOUDY', 'RAIN', 'STORM'] &&
+             data.temperatureC is number && data.temperatureC >= -30.0 && data.temperatureC <= 60.0 &&
+             data.residentsJson is string && data.residentsJson.size() >= 2 && data.residentsJson.size() <= 250000 &&
+             data.ledgerJson is string && data.ledgerJson.size() >= 2 && data.ledgerJson.size() <= 250000 &&
+             data.legalCasesJson is string && data.legalCasesJson.size() >= 2 && data.legalCasesJson.size() <= 150000 &&
+             data.eventLogJson is string && data.eventLogJson.size() >= 2 && data.eventLogJson.size() <= 250000 &&
+             data.worldFlagsJson is string && data.worldFlagsJson.size() >= 2 && data.worldFlagsJson.size() <= 32000;
+    }
+
+    function isValidSharedTrade(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128 &&
+             data.senderUid != data.recipientUid &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.senderUid in data.participantUids &&
+             data.recipientUid in data.participantUids &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 80 &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 1000 &&
+             data.priceTzs is int && data.priceTzs >= 0 && data.priceTzs <= 100000000 &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 300)) &&
+             data.status in ['OPEN', 'ACCEPTED', 'DECLINED', 'CANCELLED'];
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'language', 'highContrast', 'reducedMotion',
+                         'colorBlindSafe', 'textScale', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'language', 'highContrast', 'reducedMotion',
+                         'colorBlindSafe', 'textScale', 'activeCharacterId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'language', 'highContrast', 'reducedMotion',
+                         'colorBlindSafe', 'textScale', 'activeCharacterId', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /characters/{characterId} {
+        allow get: if isSignedIn() && isValidId(characterId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(characterId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'firstName', 'surname', 'gender', 'birthYear',
+                           'nationality', 'birthplace', 'primaryLanguage', 'occupation',
+                           'simIdCode', 'startLocationName', 'latitude', 'longitude',
+                           'elevationMeters', 'appearanceJson', 'profileJson',
+                           'inventoryJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'firstName', 'surname', 'gender', 'birthYear',
+                           'nationality', 'birthplace', 'primaryLanguage', 'occupation',
+                           'simIdCode', 'startLocationName', 'latitude', 'longitude',
+                           'elevationMeters', 'insideBuildingId', 'appearanceJson',
+                           'profileJson', 'inventoryJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCharacter(incoming()) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(characterId) &&
+                         request.auth.uid == userId &&
+                         isValidCharacter(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'firstName', 'surname', 'gender', 'birthYear', 'nationality',
+                           'birthplace', 'primaryLanguage', 'occupation',
+                           'startLocationName', 'latitude', 'longitude', 'elevationMeters',
+                           'insideBuildingId', 'appearanceJson', 'profileJson',
+                           'inventoryJson', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(characterId) && request.auth.uid == userId;
+      }
+
+      match /worlds/{worldId} {
+        allow get: if isSignedIn() && isValidId(worldId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(worldId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'seed', 'worldEpochMinutes', 'timeScale',
+                           'weatherCondition', 'temperatureC', 'residentsJson',
+                           'ledgerJson', 'legalCasesJson', 'eventLogJson',
+                           'worldFlagsJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'seed', 'worldEpochMinutes', 'timeScale',
+                           'weatherCondition', 'temperatureC', 'residentsJson',
+                           'ledgerJson', 'legalCasesJson', 'eventLogJson',
+                           'worldFlagsJson', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorldSnapshot(incoming()) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(worldId) &&
+                         request.auth.uid == userId &&
+                         isValidWorldSnapshot(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().seed == existing().seed &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'worldEpochMinutes', 'timeScale', 'weatherCondition',
+                           'temperatureC', 'residentsJson', 'ledgerJson',
+                           'legalCasesJson', 'eventLogJson', 'worldFlagsJson', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(worldId) && request.auth.uid == userId;
+      }
+    }
+
+    match /shared_trades/{tradeId} {
+      allow get: if isSignedIn() && isValidId(tradeId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(tradeId) &&
+                       incoming().senderUid == request.auth.uid &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll([
+                         'senderUid', 'recipientUid', 'participantUids', 'senderName',
+                         'itemName', 'quantity', 'priceTzs', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'senderUid', 'recipientUid', 'participantUids', 'senderName',
+                         'itemName', 'quantity', 'priceTzs', 'message', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSharedTrade(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(tradeId) &&
+                       isValidSharedTrade(incoming()) &&
+                       request.auth.uid in existing().participantUids &&
+                       existing().status == 'OPEN' &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().recipientUid == existing().recipientUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       (
+                         (incoming().status == 'CANCELLED' && request.auth.uid == existing().senderUid) ||
+                         ((incoming().status == 'ACCEPTED' || incoming().status == 'DECLINED') && request.auth.uid == existing().recipientUid)
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(tradeId) &&
+                       request.auth.uid == existing().senderUid &&
+                       existing().status == 'OPEN';
+    }
+  }
+}
