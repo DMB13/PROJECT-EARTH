@@ -10,7 +10,9 @@ Authentication, App Check, Firestore, and Firebase AI Logic.
 ## Features
 
 - WGS84 geodetic coordinates, ECEF and local ENU conversions
-- Open-world Web Mercator map with real-world map tiles and global place search
+- Native OpenGL ES 3D open world with real-world satellite tiles, perspective
+  terrain, 3D characters, vehicles, aircraft, buildings, and NPCs
+- Global place search and street/topographic/satellite ground-map layers
 - Playable on-foot, car/motorbike, and aircraft modes at the player's current
   real-world map location
 - Global test vehicles and roaming NPCs, with aircraft flight distance and bank
@@ -23,12 +25,12 @@ Authentication, App Check, Firestore, and Firebase AI Logic.
 - Tanzania/Karagwe legal stages, witness observations, and appeals
 - English and Swahili language support
 
-The World screen provides Foot, Car, and Plane mode chips. Car mode boards a
+The World screen provides Foot, Car, and Plane mode chips in a perspective 3D
+scene. Satellite imagery is the default terrain texture. Car mode boards a
 nearby vehicle or spawns one for testing; the NPC chip adds roaming characters
 and test vehicles at the current location. Aircraft travel and map entities use
-WGS84 coordinates globally. Detailed terrain elevation remains modeled only
-around Kayanga; elsewhere the game preserves the elevation supplied by the
-selected coordinate rather than presenting it as globally sourced terrain data.
+WGS84 coordinates globally. The global 3D terrain surface is textured with
+real-world map tiles; detailed elevation remains modeled only around Kayanga.
 
 ## Requirements
 

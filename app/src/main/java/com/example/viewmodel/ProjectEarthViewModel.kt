@@ -121,7 +121,7 @@ data class ProjectEarthUiState(
     val weather: WeatherState = WeatherState(),
     val cameraCoord: GeodeticCoord = KayangaDataset.KAYANGA_ORIGIN,
     val cameraZoom: Float = 16.8f, // WebMercator street-level open-world map
-    val mapLayer: RealMapLayer = RealMapLayer.OSM_STREET,
+    val mapLayer: RealMapLayer = RealMapLayer.SATELLITE,
     val isFirstPerson: Boolean = false,
     val selectedCoord: GeodeticCoord? = null,
     val activeRoute: List<RoadNode> = emptyList(),

@@ -87,7 +87,7 @@ import com.example.geo.KayangaDataset
 import com.example.geo.OpenWorldMission
 import com.example.geo.WorldBuilding
 import com.example.society.DoubleEntryLedger
-import com.example.ui.components.EarthSimulationCanvas
+import com.example.ui.components.Earth3DWorldView
 import com.example.viewmodel.ProjectEarthUiState
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -126,6 +126,7 @@ fun WorldScreen(
     var showInventorySheet by remember { mutableStateOf(false) }
     var showMissionAndRouteSheet by remember { mutableStateOf(false) }
     var dismissedPinCoord by remember { mutableStateOf<GeodeticCoord?>(null) }
+    var mapTileError by remember { mutableStateOf<String?>(null) }
 
     val player = state.activeCharacter
     val playerCoord = player?.position ?: state.cameraCoord
@@ -148,8 +149,8 @@ fun WorldScreen(
     val playerTzs = state.ledger.balanceOf(DoubleEntryLedger.PLAYER_ACC_ID)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-Viewport Real-World Map Open-World Canvas
-        EarthSimulationCanvas(
+        // 1. Native OpenGL 3D world with real map tiles as the ground texture
+        Earth3DWorldView(
             cameraCoord = state.cameraCoord,
             cameraZoom = state.cameraZoom,
             mapLayer = state.mapLayer,
@@ -159,22 +160,34 @@ fun WorldScreen(
             globalNpcs = state.globalNpcs,
             osmBuildings = state.osmBuildings,
             activeRoute = state.activeRoute,
-            activeMission = activeMission,
-            walkPathHistory = state.walkPathHistory,
-            clock = state.clock,
-            weather = state.weather,
-            performanceProfile = state.accessibility.performanceProfile,
-            isFirstPerson = state.isFirstPerson,
+            mission = activeMission,
             selectedCoord = state.selectedCoord,
+            walkPath = state.walkPathHistory,
             aircraft = state.aircraft,
+            isFirstPerson = state.isFirstPerson,
             isJumping = state.isJumping,
             onPanDelta = onPanDelta,
             onZoomDelta = onAdjustZoom,
+            onTileError = { mapTileError = it },
             onTapCoordinate = { coord ->
                 dismissedPinCoord = null
                 onTapCoordinate(coord)
             }
         )
+        mapTileError?.let { message ->
+            Surface(
+                color = Color(0xE6B91C1C),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 82.dp, start = 12.dp, end = 12.dp)
+            ) {
+                Text(
+                    text = message,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
 
         // 2. Top Floating Open-World Game HUD
         Column(
@@ -209,7 +222,7 @@ fun WorldScreen(
                         Icon(Icons.Filled.Search, contentDescription = "Search World Map", tint = MaterialTheme.colorScheme.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Explore Earth • ${state.mapLayer.label}",
+                                text = "Explore Earth • 3D ${state.mapLayer.label}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
@@ -625,7 +638,7 @@ fun WorldScreen(
             // Attribution bar
             Surface(color = Color(0xAA070E14), shape = RoundedCornerShape(8.dp)) {
                 Text(
-                    text = "${state.mapLayer.attribution} • Copernicus GLO-30 • WGS84",
+                    text = "${state.mapLayer.attribution} • WGS84 • 3D World",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

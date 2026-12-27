@@ -354,7 +354,7 @@ object RealWorldApi {
 
     suspend fun fetchNearbyOsmBuildings(center: GeodeticCoord): List<OsmDynamicBuilding> = withContext(Dispatchers.IO) {
         return@withContext try {
-            val query = "[out:json][timeout:6];node[\"name\"](around:450,${center.latitude},${center.longitude});out 18;"
+            val query = "[out:json][timeout:8];(node[\"name\"](around:450,${center.latitude},${center.longitude});way[\"building\"](around:450,${center.latitude},${center.longitude}););out center 45;"
             val encoded = URLEncoder.encode(query, "UTF-8")
             val url = URL("https://overpass-api.de/api/interpreter?data=$encoded")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -368,9 +368,13 @@ object RealWorldApi {
             (0 until elements.length()).mapNotNull { idx ->
                 val el = elements.optJSONObject(idx) ?: return@mapNotNull null
                 val tags = el.optJSONObject("tags") ?: return@mapNotNull null
-                val name = tags.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val lat = el.optDouble("lat", Double.NaN)
-                val lon = el.optDouble("lon", Double.NaN)
+                val isBuilding = el.optString("type") == "way" && tags.has("building")
+                val name = tags.optString("name").takeIf { it.isNotBlank() }
+                    ?: if (isBuilding) tags.optString("building", "Building").replaceFirstChar { it.uppercase() }
+                    else return@mapNotNull null
+                val position = el.optJSONObject("center") ?: el
+                val lat = position.optDouble("lat", Double.NaN)
+                val lon = position.optDouble("lon", Double.NaN)
                 if (lat.isNaN() || lon.isNaN()) return@mapNotNull null
                 val amenity = tags.optString("amenity", tags.optString("shop", ""))
                 val cat = when {
@@ -380,16 +384,21 @@ object RealWorldApi {
                     amenity.contains("court") -> BuildingCategory.COURT
                     amenity.contains("market") -> BuildingCategory.MARKET
                     amenity.contains("bank") || amenity.contains("office") -> BuildingCategory.OFFICE
+                    isBuilding -> BuildingCategory.HOME
                     else -> BuildingCategory.SHOP
                 }
+                val heightTag = tags.optString("height").filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+                val levels = tags.optString("building:levels").toDoubleOrNull()
+                val width = tags.optString("building:width").toDoubleOrNull()
+                val depth = tags.optString("building:depth").toDoubleOrNull()
                 OsmDynamicBuilding(
-                    id = "osm_node_${el.optLong("id", idx.toLong())}",
+                    id = "osm_${el.optString("type", "node")}_${el.optLong("id", idx.toLong())}",
                     name = name,
                     category = cat,
                     coord = GeodeticCoord(lat, lon, center.elevationMeters),
-                    halfWidthM = 11.0,
-                    halfDepthM = 9.0,
-                    heightMeters = 6.0
+                    halfWidthM = ((width ?: 12.0) / 2.0).coerceIn(2.0, 40.0),
+                    halfDepthM = ((depth ?: 10.0) / 2.0).coerceIn(2.0, 40.0),
+                    heightMeters = (heightTag ?: levels?.times(3.0) ?: if (isBuilding) 6.0 else 6.0).coerceIn(3.0, 120.0)
                 )
             }
         } catch (_: Exception) {
