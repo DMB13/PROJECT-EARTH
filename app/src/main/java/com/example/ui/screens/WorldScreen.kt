@@ -82,6 +82,7 @@ import com.example.geo.DetailLevel
 import com.example.geo.EnuCoord
 import com.example.geo.Geodesy
 import com.example.geo.GeodeticCoord
+import com.example.geo.TravelMode
 import com.example.geo.KayangaDataset
 import com.example.geo.OpenWorldMission
 import com.example.geo.WorldBuilding
@@ -110,6 +111,8 @@ fun WorldScreen(
     onEnterOrExitBuilding: () -> Unit,
     onToggleVehicle: () -> Unit,
     onToggleAircraft: () -> Unit,
+    onSetTravelMode: (TravelMode) -> Unit,
+    onSpawnTestEntities: () -> Unit,
     onAdjustFlight: (Double, Double, Double) -> Unit,
     onToggleSprint: () -> Unit,
     onTriggerJump: () -> Unit,
@@ -152,7 +155,8 @@ fun WorldScreen(
             mapLayer = state.mapLayer,
             player = player,
             residents = state.residents,
-            vehicles = state.vehicles,
+            vehicles = state.vehicles + state.globalVehicles,
+            globalNpcs = state.globalNpcs,
             osmBuildings = state.osmBuildings,
             activeRoute = state.activeRoute,
             activeMission = activeMission,
@@ -246,6 +250,36 @@ fun WorldScreen(
                             )
                         }
                     }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                TravelMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = state.travelMode == mode,
+                        onClick = { onSetTravelMode(mode) },
+                        label = { Text(mode.label) },
+                        modifier = Modifier.testTag("travel_mode_${mode.name.lowercase()}")
+                    )
+                }
+                AssistChip(
+                    onClick = onSpawnTestEntities,
+                    label = { Text("NPCs ${state.globalNpcs.size}") },
+                    modifier = Modifier.testTag("spawn_test_entities_btn")
+                )
+                if (state.travelMode == TravelMode.VEHICLE) {
+                    val vehicle = (state.vehicles + state.globalVehicles)
+                        .firstOrNull { it.id == player?.ridingVehicleId }
+                    Text(
+                        text = "${((vehicle?.speedMps ?: 0.0) * 3.6).toInt()} km/h • Fuel ${vehicle?.fuelPercent ?: 0}%",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -437,8 +471,7 @@ fun WorldScreen(
             // Bottom Control Deck: Aircraft Flight Deck OR Ground Joystick + Action Cluster
             if (state.aircraft.isActive) {
                 val ac = state.aircraft
-                val groundElev = KayangaDataset.sampleElevationMeters(ac.position)
-                val aglM = (ac.position.elevationMeters - groundElev).coerceAtLeast(0.0).toInt()
+                val aglM = ac.groundAglMeters().toInt()
                 val speedKmh = (ac.airspeedMps * 3.6).toInt()
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60B1822)),
@@ -462,7 +495,13 @@ fun WorldScreen(
                             )
                         }
                         Text(
-                            text = "MSL %.0fm • V/S %+.1f m/s • Wind %.0f km/h".format(ac.position.elevationMeters, ac.verticalSpeedMps, state.weather.windSpeedKmh),
+                            text = "MSL %.0fm • V/S %+.1f m/s • Bank %+.0f° • Flown %.2f km • Wind %.0f km/h".format(
+                                ac.position.elevationMeters,
+                                ac.verticalSpeedMps,
+                                ac.bankAngleDeg,
+                                ac.distanceKm,
+                                state.weather.windSpeedKmh
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFCBD5E1)
                         )

@@ -10,13 +10,25 @@ Authentication, App Check, Firestore, and Firebase AI Logic.
 ## Features
 
 - WGS84 geodetic coordinates, ECEF and local ENU conversions
-- Kayanga-centered world data and Web Mercator tile projection
+- Open-world Web Mercator map with real-world map tiles and global place search
+- Playable on-foot, car/motorbike, and aircraft modes at the player's current
+  real-world map location
+- Global test vehicles and roaming NPCs, with aircraft flight distance and bank
+  telemetry
+- Kayanga-centered local simulation data and Web Mercator tile projection
 - Character profiles and appearance presets with neutral capability rules
 - 12 seeded autonomous residents with memory and daily routines
 - Double-entry TZS ledger with idempotent transactions
 - World clock, weather, incidents, economy simulation, and aircraft movement
 - Tanzania/Karagwe legal stages, witness observations, and appeals
 - English and Swahili language support
+
+The World screen provides Foot, Car, and Plane mode chips. Car mode boards a
+nearby vehicle or spawns one for testing; the NPC chip adds roaming characters
+and test vehicles at the current location. Aircraft travel and map entities use
+WGS84 coordinates globally. Detailed terrain elevation remains modeled only
+around Kayanga; elsewhere the game preserves the elevation supplied by the
+selected coordinate rather than presenting it as globally sourced terrain data.
 
 ## Requirements
 

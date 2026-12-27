@@ -26,6 +26,8 @@ import com.example.geo.EnuCoord
 import com.example.geo.GazetteerPlace
 import com.example.geo.Geodesy
 import com.example.geo.GeodeticCoord
+import com.example.geo.GlobalNpc
+import com.example.geo.GlobalPlayTestSpawner
 import com.example.geo.KayangaDataset
 import com.example.geo.OpenWorldMission
 import com.example.geo.OpenWorldMissionCatalog
@@ -33,6 +35,7 @@ import com.example.geo.OsmDynamicBuilding
 import com.example.geo.RealMapLayer
 import com.example.geo.RealWorldApi
 import com.example.geo.RoadNode
+import com.example.geo.TravelMode
 import com.example.geo.WorldBuilding
 import com.example.geo.WorldVehicle
 import com.example.simulation.ActorType
@@ -123,6 +126,9 @@ data class ProjectEarthUiState(
     val selectedCoord: GeodeticCoord? = null,
     val activeRoute: List<RoadNode> = emptyList(),
     val vehicles: List<WorldVehicle> = KayangaDataset.initialVehicles,
+    val globalVehicles: List<WorldVehicle> = emptyList(),
+    val globalNpcs: List<GlobalNpc> = emptyList(),
+    val travelMode: TravelMode = TravelMode.ON_FOOT,
     val residents: List<ResidentAgent> = KayangaPopulationSeeder.seedResidents(),
     val osmBuildings: List<OsmDynamicBuilding> = emptyList(),
     val globalSearchResults: List<GazetteerPlace> = emptyList(),
@@ -384,10 +390,16 @@ class ProjectEarthViewModel(
                     _uiState.update { st ->
                         st.copy(
                             aircraft = nextAircraft,
+                            travelMode = TravelMode.AIRCRAFT,
                             cameraCoord = nextAircraft.position,
                             activeCharacter = updatedPlayer ?: st.activeCharacter,
-                            characters = if (updatedPlayer != null) st.characters.map { c -> if (c.id == updatedPlayer.id) updatedPlayer else c } else st.characters
+                            characters = if (updatedPlayer != null) st.characters.map { c -> if (c.id == updatedPlayer.id) updatedPlayer else c } else st.characters,
+                            globalNpcs = GlobalPlayTestSpawner.stepNpcs(st.globalNpcs, 0.35)
                         )
+                    }
+                } else if (!current.clock.isPaused && !current.showCreator && current.activeCharacter != null) {
+                    _uiState.update { st ->
+                        st.copy(globalNpcs = GlobalPlayTestSpawner.stepNpcs(st.globalNpcs, 0.35))
                     }
                 }
             }
@@ -518,7 +530,7 @@ class ProjectEarthViewModel(
             actorType = ActorType.PLAYER,
             actionType = "WORLD_ENTRY",
             placeName = d.startLocationName,
-            summary = "${newChar.profile.firstName} ${newChar.profile.surname} entered Kayanga at ${d.startLocationName}",
+            summary = "${newChar.profile.firstName} ${newChar.profile.surname} entered the world at ${d.startLocationName}",
             reason = "First-launch world entry",
             idempotencyKey = "entry_${newChar.id}"
         )
@@ -534,6 +546,7 @@ class ProjectEarthViewModel(
                 statusBanner = "Entered Open World at ${d.startLocationName} (${finalPos.latitude.format4()}, ${finalPos.longitude.format4()})"
             )
         }
+        spawnLocalTestEntities(replace = true)
         viewModelScope.launch {
             repository.saveCharacter(newChar).onFailure { err ->
                 _uiState.update { it.copy(errorBanner = err.localizedMessage) }
@@ -598,6 +611,7 @@ class ProjectEarthViewModel(
                 statusBanner = "Arrived at $label (${dest.latitude.format4()}, ${dest.longitude.format4()})"
             )
         }
+        spawnLocalTestEntities(replace = true)
         loadOsmContextIfNeeded(dest)
         viewModelScope.launch { repository.saveCharacter(updated) }
     }
@@ -720,13 +734,21 @@ class ProjectEarthViewModel(
             _uiState.update { it.copy(statusBanner = "Inside building — exit building first to walk outside.") }
             return
         }
-        val weatherSpeed = st.weather.condition.speedFactor
-        val sprintMult = if (st.isRunning && player.ridingVehicleId == null) {
-            player.capabilities.baseRunSpeedMps / player.capabilities.baseWalkSpeedMps
-        } else 1.0
-        val vehicleMult = if (player.ridingVehicleId != null) 3.4 else sprintMult
-        val stepEast = eastDeltaM * weatherSpeed * vehicleMult
-        val stepNorth = northDeltaM * weatherSpeed * vehicleMult
+        val inputMagnitude = sqrt(eastDeltaM * eastDeltaM + northDeltaM * northDeltaM)
+        if (inputMagnitude < 0.001) return
+        val vehicle = (st.vehicles + st.globalVehicles).firstOrNull { it.id == player.ridingVehicleId }
+        if (vehicle != null && vehicle.fuelPercent <= 0) {
+            _uiState.update { it.copy(statusBanner = "${vehicle.label} is out of fuel.") }
+            return
+        }
+        val maxSpeedMps = when {
+            vehicle != null -> vehicle.maxSpeedMps
+            st.isRunning -> player.capabilities.baseRunSpeedMps
+            else -> player.capabilities.baseWalkSpeedMps
+        }
+        val stepDistanceM = maxSpeedMps * st.weather.condition.speedFactor * 0.17
+        val stepEast = eastDeltaM / inputMagnitude * stepDistanceM
+        val stepNorth = northDeltaM / inputMagnitude * stepDistanceM
 
         val nextGeo = Geodesy.enuToGeodetic(EnuCoord(stepEast, stepNorth, 0.0), player.position)
         val inKayanga = Geodesy.haversineMeters(nextGeo, KayangaDataset.KAYANGA_ORIGIN) < 750.0
@@ -765,10 +787,32 @@ class ProjectEarthViewModel(
         val updatedVehicles = if (player.ridingVehicleId != null) {
             st.vehicles.map { v ->
                 if (v.id == player.ridingVehicleId) {
-                    v.copy(eastM = finalKayangaEnu.eastMeters, northM = finalKayangaEnu.northMeters, fuelPercent = (v.fuelPercent - 1).coerceAtLeast(5))
+                    val distanceMeters = v.distanceMeters + stepDistanceM
+                    v.copy(
+                        eastM = finalKayangaEnu.eastMeters,
+                        northM = finalKayangaEnu.northMeters,
+                        worldCoord = finalPos,
+                        speedMps = stepDistanceM / 0.17,
+                        distanceMeters = distanceMeters,
+                        fuelPercent = (v.fuelPercent - (distanceMeters / 1500.0).toInt() + (v.distanceMeters / 1500.0).toInt()).coerceAtLeast(0)
+                    )
                 } else v
             }
         } else st.vehicles
+        val updatedGlobalVehicles = if (player.ridingVehicleId != null) {
+            st.globalVehicles.map { v ->
+                if (v.id == player.ridingVehicleId) {
+                    val distanceMeters = v.distanceMeters + stepDistanceM
+                    v.copy(
+                        worldCoord = finalPos,
+                        headingDeg = (Math.toDegrees(kotlin.math.atan2(stepEast, stepNorth)) + 360.0) % 360.0,
+                        speedMps = stepDistanceM / 0.17,
+                        distanceMeters = distanceMeters,
+                        fuelPercent = (v.fuelPercent - (distanceMeters / 1500.0).toInt() + (v.distanceMeters / 1500.0).toInt()).coerceAtLeast(0)
+                    )
+                } else v
+            }
+        } else st.globalVehicles
 
         // Check active open-world mission arrival
         val activeMission = st.missions.firstOrNull { it.id == st.activeMissionId && !it.completed }
@@ -810,6 +854,7 @@ class ProjectEarthViewModel(
                 characters = it.characters.map { c -> if (c.id == updatedPlayer.id) updatedPlayer else c },
                 cameraCoord = finalPos,
                 vehicles = updatedVehicles,
+                globalVehicles = updatedGlobalVehicles,
                 missions = updatedMissions,
                 playerXp = it.playerXp + xpGain,
                 walkPathHistory = (it.walkPathHistory + finalPos).takeLast(70),
@@ -899,19 +944,17 @@ class ProjectEarthViewModel(
             _uiState.update {
                 it.copy(
                     activeCharacter = dismounted,
+                    travelMode = TravelMode.ON_FOOT,
                     statusBanner = "Dismounted vehicle."
                 )
             }
             return
         }
-        val enu = Geodesy.geodeticToEnu(player.position, KayangaDataset.KAYANGA_ORIGIN)
-        val nearest = st.vehicles.minByOrNull {
-            val dx = it.eastM - enu.eastMeters
-            val dy = it.northM - enu.northMeters
-            sqrt(dx * dx + dy * dy)
+        val nearest = (st.vehicles + st.globalVehicles).minByOrNull {
+            Geodesy.haversineMeters(player.position, it.resolvedPosition())
         }
         if (nearest == null) return
-        val dist = sqrt((nearest.eastM - enu.eastMeters).let { it * it } + (nearest.northM - enu.northMeters).let { it * it })
+        val dist = Geodesy.haversineMeters(player.position, nearest.resolvedPosition())
         if (dist > 32.0) {
             _uiState.update { it.copy(statusBanner = "Move within 32m of ${nearest.label} to board.") }
             return
@@ -920,9 +963,73 @@ class ProjectEarthViewModel(
         _uiState.update {
             it.copy(
                 activeCharacter = riding,
+                travelMode = TravelMode.VEHICLE,
                 isRunning = false,
                 statusBanner = "Boarded ${nearest.label} (Fuel ${nearest.fuelPercent}%)"
             )
+        }
+    }
+
+    fun spawnLocalTestEntities(replace: Boolean = false) {
+        val center = _uiState.value.activeCharacter?.position ?: return
+        val vehicles = GlobalPlayTestSpawner.spawnVehiclesAround(center)
+        val npcs = GlobalPlayTestSpawner.spawnNpcsAround(center)
+        _uiState.update { st ->
+            st.copy(
+                globalVehicles = if (replace) vehicles else (st.globalVehicles + vehicles).takeLast(40),
+                globalNpcs = if (replace) npcs else (st.globalNpcs + npcs).takeLast(48),
+                statusBanner = if (replace) st.statusBanner else "Spawned test cars, a motorbike, and roaming NPCs at your location."
+            )
+        }
+    }
+
+    fun setTravelMode(mode: TravelMode) {
+        when (mode) {
+            TravelMode.ON_FOOT -> {
+                if (_uiState.value.aircraft.isActive) toggleAircraftFlight()
+                if (_uiState.value.activeCharacter?.ridingVehicleId != null) toggleNearestVehicle()
+                _uiState.update { it.copy(travelMode = TravelMode.ON_FOOT) }
+            }
+            TravelMode.VEHICLE -> {
+                if (_uiState.value.aircraft.isActive) {
+                    toggleAircraftFlight()
+                    return
+                }
+                val st = _uiState.value
+                val player = st.activeCharacter ?: return
+                if (player.ridingVehicleId != null) {
+                    _uiState.update { it.copy(travelMode = TravelMode.VEHICLE) }
+                    return
+                }
+                val nearest = (st.vehicles + st.globalVehicles).minByOrNull {
+                    Geodesy.haversineMeters(player.position, it.resolvedPosition())
+                }
+                if (nearest == null || Geodesy.haversineMeters(player.position, nearest.resolvedPosition()) > 32.0) {
+                    val spawned = GlobalPlayTestSpawner.spawnVehiclesAround(player.position)
+                    val vehicle = spawned.first()
+                    _uiState.update { it.copy(globalVehicles = it.globalVehicles + spawned) }
+                    _uiState.update {
+                        it.copy(
+                            activeCharacter = player.copy(ridingVehicleId = vehicle.id, insideBuildingId = null),
+                            travelMode = TravelMode.VEHICLE,
+                            statusBanner = "Entered ${vehicle.label}."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            activeCharacter = player.copy(ridingVehicleId = nearest.id, insideBuildingId = null),
+                            travelMode = TravelMode.VEHICLE,
+                            isRunning = false,
+                            statusBanner = "Boarded ${nearest.label}."
+                        )
+                    }
+                }
+            }
+            TravelMode.AIRCRAFT -> {
+                if (!_uiState.value.aircraft.isActive) toggleAircraftFlight()
+                if (_uiState.value.aircraft.isActive) _uiState.update { it.copy(travelMode = TravelMode.AIRCRAFT) }
+            }
         }
     }
 
@@ -942,14 +1049,17 @@ class ProjectEarthViewModel(
                 headingDeg = 90.0,
                 airspeedMps = 58.0,
                 verticalSpeedMps = 0.0,
-                flightPath = listOf(takeoffPos)
+                flightPath = listOf(takeoffPos),
+                bankAngleDeg = 0.0,
+                distanceKm = 0.0,
+                groundElevationMeters = groundElev
             )
             val evt = WorldEvent(
                 worldMinute = st.clock.epochMinutes,
                 actorId = player.id,
                 actorType = ActorType.PLAYER,
                 actionType = "AIRCRAFT_TAKEOFF",
-                placeName = "Karagwe Airspace",
+                placeName = "WGS84 Airspace",
                 summary = "${player.profile.firstName} took off in ${airborne.callsign} (420m AGL).",
                 reason = "Aviation milestone over real WGS84 terrain",
                 idempotencyKey = "takeoff_${st.clock.epochMinutes}_${System.nanoTime()}"
@@ -957,6 +1067,7 @@ class ProjectEarthViewModel(
             _uiState.update {
                 it.copy(
                     aircraft = airborne,
+                    travelMode = TravelMode.AIRCRAFT,
                     isRunning = false,
                     activeCharacter = player.copy(ridingVehicleId = null, insideBuildingId = null, position = takeoffPos),
                     cameraCoord = takeoffPos,
@@ -966,9 +1077,12 @@ class ProjectEarthViewModel(
                 )
             }
         } else {
-            val groundElev = KayangaDataset.sampleElevationMeters(st.aircraft.position)
+            val groundElev = st.aircraft.groundElevationMeters
+                ?: KayangaDataset.sampleElevationMeters(st.aircraft.position)
             val landedPos = st.aircraft.position.copy(elevationMeters = groundElev)
             val landedPlayer = player.copy(position = landedPos, insideBuildingId = null, ridingVehicleId = null)
+            val landedVehicles = GlobalPlayTestSpawner.spawnVehiclesAround(landedPos)
+            val landedNpcs = GlobalPlayTestSpawner.spawnNpcsAround(landedPos)
             val evt = WorldEvent(
                 worldMinute = st.clock.epochMinutes,
                 actorId = player.id,
@@ -981,11 +1095,18 @@ class ProjectEarthViewModel(
             )
             _uiState.update {
                 it.copy(
-                    aircraft = st.aircraft.copy(isActive = false, verticalSpeedMps = 0.0),
+                    aircraft = st.aircraft.copy(
+                        isActive = false,
+                        verticalSpeedMps = 0.0,
+                        groundElevationMeters = null
+                    ),
+                    travelMode = TravelMode.ON_FOOT,
                     activeCharacter = landedPlayer,
                     characters = it.characters.map { c -> if (c.id == landedPlayer.id) landedPlayer else c },
                     cameraCoord = landedPos,
                     cameraZoom = max(it.cameraZoom, 16.5f),
+                    globalVehicles = landedVehicles,
+                    globalNpcs = landedNpcs,
                     walkPathHistory = (it.walkPathHistory + landedPos).takeLast(70),
                     eventLog = listOf(evt) + it.eventLog,
                     statusBanner = "Landed ${st.aircraft.callsign} at %.4f°, %.4f°".format(landedPos.latitude, landedPos.longitude)
@@ -1011,7 +1132,8 @@ class ProjectEarthViewModel(
                 aircraft = ac.copy(
                     headingDeg = nextHdg,
                     airspeedMps = nextSpd,
-                    verticalSpeedMps = nextVs
+                    verticalSpeedMps = nextVs,
+                    bankAngleDeg = (headingDeltaDeg * 1.8).coerceIn(-35.0, 35.0)
                 )
             )
         }

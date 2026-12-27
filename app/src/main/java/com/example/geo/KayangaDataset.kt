@@ -80,8 +80,14 @@ data class WorldVehicle(
     val headingDeg: Double,
     val fuelPercent: Int,
     val maxSpeedMps: Double,
-    val ownerId: String
-)
+    val ownerId: String,
+    val worldCoord: GeodeticCoord? = null,
+    val speedMps: Double = 0.0,
+    val distanceMeters: Double = 0.0
+) {
+    fun resolvedPosition(): GeodeticCoord =
+        worldCoord ?: Geodesy.enuToGeodetic(EnuCoord(eastM, northM, 0.0), KayangaDataset.KAYANGA_ORIGIN)
+}
 
 object KayangaDataset {
     // Verified Kayanga, Karagwe District, Kagera Region, Tanzania coordinates (1.1.2)
@@ -382,9 +388,13 @@ object KayangaDataset {
     )
 
     /**
-     * Terrain height service `/geo/height` equivalent (1.4.4) modeling Karagwe ridge topography.
+     * Uses the local Kayanga terrain model only in its coverage area. Outside it, preserve the
+     * elevation supplied by the world coordinate until a global elevation provider is available.
      */
     fun sampleElevationMeters(coord: GeodeticCoord): Double {
+        if (Geodesy.haversineMeters(coord, KAYANGA_ORIGIN) >= 50_000.0) {
+            return coord.elevationMeters
+        }
         val enu = Geodesy.geodeticToEnu(coord, KAYANGA_ORIGIN)
         val ridge = 14.0 * sin(enu.eastMeters / 120.0) + 18.0 * cos(enu.northMeters / 150.0)
         return KAYANGA_ORIGIN.elevationMeters + ridge

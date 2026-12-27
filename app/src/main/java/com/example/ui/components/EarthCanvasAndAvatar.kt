@@ -35,6 +35,7 @@ import com.example.geo.BuildingCategory
 import com.example.geo.EnuCoord
 import com.example.geo.Geodesy
 import com.example.geo.GeodeticCoord
+import com.example.geo.GlobalNpc
 import com.example.geo.KayangaDataset
 import com.example.geo.MapTileCache
 import com.example.geo.OpenWorldMission
@@ -62,6 +63,7 @@ fun EarthSimulationCanvas(
     player: PlayerCharacter?,
     residents: List<ResidentAgent>,
     vehicles: List<WorldVehicle>,
+    globalNpcs: List<GlobalNpc> = emptyList(),
     osmBuildings: List<OsmDynamicBuilding>,
     activeRoute: List<RoadNode>,
     activeMission: OpenWorldMission?,
@@ -292,11 +294,21 @@ fun EarthSimulationCanvas(
                     )
                 }
 
-                // Vehicles
-                vehicles.forEach { veh ->
-                    val pos = enuToScreen(veh.eastM, veh.northM)
+                // Autonomous AI Residents
+                residents.forEach { res ->
+                    val pos = enuToScreen(res.eastM, res.northM)
+                    drawCircle(color = Color(0xFF06B6D4), radius = 7.5f, center = pos)
+                    drawCircle(color = Color.White, radius = 7.5f, center = pos, style = Stroke(width = 2f))
+                }
+            }
+        }
+
+        if (cameraZoom >= 12.2f) {
+            vehicles.forEach { veh ->
+                val pos = geoToScreen(veh.resolvedPosition())
+                rotate(degrees = veh.headingDeg.toFloat(), pivot = pos) {
                     drawRoundRect(
-                        color = Color(0xFFF59E0B),
+                        color = if (veh.kind == "BODA_BODA") Color(0xFF38BDF8) else Color(0xFFF59E0B),
                         topLeft = Offset(pos.x - 10f, pos.y - 6f),
                         size = Size(20f, 12f),
                         cornerRadius = CornerRadius(4f, 4f)
@@ -309,13 +321,21 @@ fun EarthSimulationCanvas(
                         style = Stroke(width = 1.6f)
                     )
                 }
-
-                // Autonomous AI Residents
-                residents.forEach { res ->
-                    val pos = enuToScreen(res.eastM, res.northM)
-                    drawCircle(color = Color(0xFF06B6D4), radius = 7.5f, center = pos)
-                    drawCircle(color = Color.White, radius = 7.5f, center = pos, style = Stroke(width = 2f))
-                }
+            }
+            globalNpcs.forEach { npc ->
+                val pos = geoToScreen(npc.position)
+                drawCircle(color = Color(0xFF22C55E), radius = 8f, center = pos)
+                drawCircle(color = Color.White, radius = 8f, center = pos, style = Stroke(width = 2f))
+                val heading = Math.toRadians(npc.headingDeg)
+                drawLine(
+                    color = Color(0xFF064E3B),
+                    start = pos,
+                    end = Offset(
+                        pos.x + kotlin.math.sin(heading).toFloat() * 12f,
+                        pos.y - kotlin.math.cos(heading).toFloat() * 12f
+                    ),
+                    strokeWidth = 2f
+                )
             }
         }
 
@@ -391,19 +411,20 @@ fun EarthSimulationCanvas(
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
             )
             rotate(degrees = aircraft.headingDeg.toFloat(), pivot = aPos) {
+                val wingTilt = (aircraft.bankAngleDeg / 35.0).toFloat().coerceIn(-1f, 1f) * 5f
                 val planePath = Path().apply {
                     moveTo(aPos.x, aPos.y - 18f)
                     lineTo(aPos.x + 4f, aPos.y - 5f)
-                    lineTo(aPos.x + 18f, aPos.y + 2f)
-                    lineTo(aPos.x + 18f, aPos.y + 6f)
+                    lineTo(aPos.x + 18f, aPos.y + 2f - wingTilt)
+                    lineTo(aPos.x + 18f, aPos.y + 6f - wingTilt)
                     lineTo(aPos.x + 4f, aPos.y + 4f)
                     lineTo(aPos.x + 3f, aPos.y + 13f)
                     lineTo(aPos.x + 8f, aPos.y + 17f)
                     lineTo(aPos.x - 8f, aPos.y + 17f)
                     lineTo(aPos.x - 3f, aPos.y + 13f)
                     lineTo(aPos.x - 4f, aPos.y + 4f)
-                    lineTo(aPos.x - 18f, aPos.y + 6f)
-                    lineTo(aPos.x - 18f, aPos.y + 2f)
+                    lineTo(aPos.x - 18f, aPos.y + 6f + wingTilt)
+                    lineTo(aPos.x - 18f, aPos.y + 2f + wingTilt)
                     lineTo(aPos.x - 4f, aPos.y - 5f)
                     close()
                 }
