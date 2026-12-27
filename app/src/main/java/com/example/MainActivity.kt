@@ -261,6 +261,8 @@ fun AuthenticatedProjectEarth(
                                 onEnterOrExitBuilding = { viewModel.enterOrExitNearestBuilding() },
                                 onToggleVehicle = { viewModel.toggleNearestVehicle() },
                                 onToggleAircraft = { viewModel.toggleAircraftFlight() },
+                                onSetTravelMode = { viewModel.setTravelMode(it) },
+                                onSpawnTestEntities = { viewModel.spawnLocalTestEntities() },
                                 onAdjustFlight = { hdg, spd, vs -> viewModel.adjustAircraftFlight(hdg, spd, vs) },
                                 onToggleSprint = { viewModel.toggleSprint() },
                                 onTriggerJump = { viewModel.triggerJump() },

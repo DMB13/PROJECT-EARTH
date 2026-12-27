@@ -19,6 +19,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
@@ -26,6 +27,111 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sinh
 import kotlin.math.tan
+
+enum class TravelMode(val label: String) {
+    ON_FOOT("Foot"),
+    VEHICLE("Car"),
+    AIRCRAFT("Plane")
+}
+
+data class GlobalNpc(
+    val id: String,
+    val name: String,
+    val position: GeodeticCoord,
+    val homeCoord: GeodeticCoord,
+    val headingDeg: Double,
+    val speedMps: Double
+)
+
+object GlobalPlayTestSpawner {
+    private val nextId = AtomicLong(1L)
+
+    fun spawnVehiclesAround(center: GeodeticCoord): List<WorldVehicle> =
+        listOf(
+            createVehicle(center, "Explorer SUV", "PICKUP_CAR", 18.0, 0.0, 22.0),
+            createVehicle(center, "City Motorbike", "BODA_BODA", 25.0, 2.2, 8.0)
+        )
+
+    fun spawnNpcsAround(center: GeodeticCoord, count: Int = 6): List<GlobalNpc> =
+        (0 until count.coerceIn(1, 24)).map { index ->
+            val angle = index * (360.0 / count.coerceIn(1, 24))
+            val distance = 10.0 + (index % 3) * 5.0
+            val position = Geodesy.enuToGeodetic(
+                EnuCoord(
+                    eastMeters = kotlin.math.cos(Math.toRadians(angle)) * distance,
+                    northMeters = kotlin.math.sin(Math.toRadians(angle)) * distance,
+                    upMeters = 0.0
+                ),
+                center
+            )
+            GlobalNpc(
+                id = "world_npc_${nextId.getAndIncrement()}",
+                name = listOf("Asha", "Musa", "Nia", "Juma", "Zuri", "Kito")[index % 6],
+                position = position,
+                homeCoord = center,
+                headingDeg = (angle + 90.0) % 360.0,
+                speedMps = 0.8 + (index % 4) * 0.2
+            )
+        }
+
+    fun stepNpcs(npcs: List<GlobalNpc>, seconds: Double): List<GlobalNpc> {
+        val dt = seconds.coerceIn(0.0, 2.0)
+        return npcs.mapIndexed { index, npc ->
+            val distanceFromHome = Geodesy.haversineMeters(npc.position, npc.homeCoord)
+            val heading = if (distanceFromHome > 45.0) {
+                val offset = Geodesy.geodeticToEnu(npc.position, npc.homeCoord)
+                (Math.toDegrees(kotlin.math.atan2(-offset.eastMeters, -offset.northMeters)) + 360.0) % 360.0
+            } else {
+                val turn = when (index % 3) {
+                    0 -> 9.0
+                    1 -> -6.0
+                    else -> 3.0
+                }
+                (npc.headingDeg + turn * dt + 360.0) % 360.0
+            }
+            val radians = Math.toRadians(heading)
+            val moved = Geodesy.enuToGeodetic(
+                EnuCoord(
+                    eastMeters = kotlin.math.sin(radians) * npc.speedMps * dt,
+                    northMeters = kotlin.math.cos(radians) * npc.speedMps * dt,
+                    upMeters = 0.0
+                ),
+                npc.position
+            )
+            npc.copy(position = moved, headingDeg = heading)
+        }
+
+    private fun createVehicle(
+        center: GeodeticCoord,
+        label: String,
+        kind: String,
+        distanceM: Double,
+        headingDeg: Double,
+        maxSpeedMps: Double
+    ): WorldVehicle {
+        val radians = Math.toRadians(headingDeg)
+        val position = Geodesy.enuToGeodetic(
+            EnuCoord(
+                eastMeters = kotlin.math.sin(radians) * distanceM,
+                northMeters = kotlin.math.cos(radians) * distanceM,
+                upMeters = 0.0
+            ),
+            center
+        )
+        return WorldVehicle(
+            id = "world_vehicle_${nextId.getAndIncrement()}",
+            label = label,
+            kind = kind,
+            eastM = 0.0,
+            northM = 0.0,
+            headingDeg = headingDeg,
+            fuelPercent = 100,
+            maxSpeedMps = maxSpeedMps,
+            ownerId = "world_test",
+            worldCoord = position
+        )
+    }
+}
 
 enum class RealMapLayer(val label: String, val attribution: String) {
     OSM_STREET("Street Map", "© OpenStreetMap contributors"),
@@ -64,7 +170,10 @@ data class AircraftState(
     val headingDeg: Double = 90.0,
     val airspeedMps: Double = 58.0, // ~209 km/h cruise
     val verticalSpeedMps: Double = 0.0,
-    val flightPath: List<GeodeticCoord> = emptyList()
+    val flightPath: List<GeodeticCoord> = emptyList(),
+    val bankAngleDeg: Double = 0.0,
+    val distanceKm: Double = 0.0,
+    val groundElevationMeters: Double? = null
 ) {
     fun stepFlight(seconds: Double, windSpeedKmh: Double = 8.0, windDirDeg: Double = 110.0): AircraftState {
         if (!isActive) return this
@@ -74,7 +183,7 @@ data class AircraftState(
         val dEast = (kotlin.math.sin(hdgRad) * airspeedMps + kotlin.math.sin(windRad) * windMps * 0.2) * seconds
         val dNorth = (kotlin.math.cos(hdgRad) * airspeedMps + kotlin.math.cos(windRad) * windMps * 0.2) * seconds
         val nextGeo = Geodesy.enuToGeodetic(EnuCoord(dEast, dNorth, 0.0), position)
-        val groundElev = KayangaDataset.sampleElevationMeters(nextGeo)
+        val groundElev = groundElevationMeters ?: KayangaDataset.sampleElevationMeters(position)
         val nextAlt = (position.elevationMeters + verticalSpeedMps * seconds)
             .coerceIn(groundElev + 35.0, 12_500.0)
         val finalPos = nextGeo.copy(
@@ -83,9 +192,14 @@ data class AircraftState(
         )
         return copy(
             position = finalPos,
-            flightPath = (flightPath + finalPos).takeLast(90)
+            flightPath = (flightPath + finalPos).takeLast(90),
+            bankAngleDeg = bankAngleDeg * (1.0 - (seconds.coerceAtLeast(0.0) * 0.7).coerceIn(0.0, 1.0)),
+            distanceKm = distanceKm + Geodesy.haversineMeters(position, finalPos) / 1000.0
         )
     }
+
+    fun groundAglMeters(): Double =
+        (position.elevationMeters - (groundElevationMeters ?: KayangaDataset.sampleElevationMeters(position))).coerceAtLeast(0.0)
 }
 
 object WebMercator {
@@ -240,7 +354,7 @@ object RealWorldApi {
 
     suspend fun fetchNearbyOsmBuildings(center: GeodeticCoord): List<OsmDynamicBuilding> = withContext(Dispatchers.IO) {
         return@withContext try {
-            val query = "[out:json][timeout:6];node[\"name\"](around:450,${center.latitude},${center.longitude});out 18;"
+            val query = "[out:json][timeout:8];(node[\"name\"](around:450,${center.latitude},${center.longitude});way[\"building\"](around:450,${center.latitude},${center.longitude}););out center 45;"
             val encoded = URLEncoder.encode(query, "UTF-8")
             val url = URL("https://overpass-api.de/api/interpreter?data=$encoded")
             val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -254,9 +368,13 @@ object RealWorldApi {
             (0 until elements.length()).mapNotNull { idx ->
                 val el = elements.optJSONObject(idx) ?: return@mapNotNull null
                 val tags = el.optJSONObject("tags") ?: return@mapNotNull null
-                val name = tags.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val lat = el.optDouble("lat", Double.NaN)
-                val lon = el.optDouble("lon", Double.NaN)
+                val isBuilding = el.optString("type") == "way" && tags.has("building")
+                val name = tags.optString("name").takeIf { it.isNotBlank() }
+                    ?: if (isBuilding) tags.optString("building", "Building").replaceFirstChar { it.uppercase() }
+                    else return@mapNotNull null
+                val position = el.optJSONObject("center") ?: el
+                val lat = position.optDouble("lat", Double.NaN)
+                val lon = position.optDouble("lon", Double.NaN)
                 if (lat.isNaN() || lon.isNaN()) return@mapNotNull null
                 val amenity = tags.optString("amenity", tags.optString("shop", ""))
                 val cat = when {
@@ -266,16 +384,21 @@ object RealWorldApi {
                     amenity.contains("court") -> BuildingCategory.COURT
                     amenity.contains("market") -> BuildingCategory.MARKET
                     amenity.contains("bank") || amenity.contains("office") -> BuildingCategory.OFFICE
+                    isBuilding -> BuildingCategory.HOME
                     else -> BuildingCategory.SHOP
                 }
+                val heightTag = tags.optString("height").filter { it.isDigit() || it == '.' }.toDoubleOrNull()
+                val levels = tags.optString("building:levels").toDoubleOrNull()
+                val width = tags.optString("building:width").toDoubleOrNull()
+                val depth = tags.optString("building:depth").toDoubleOrNull()
                 OsmDynamicBuilding(
-                    id = "osm_node_${el.optLong("id", idx.toLong())}",
+                    id = "osm_${el.optString("type", "node")}_${el.optLong("id", idx.toLong())}",
                     name = name,
                     category = cat,
                     coord = GeodeticCoord(lat, lon, center.elevationMeters),
-                    halfWidthM = 11.0,
-                    halfDepthM = 9.0,
-                    heightMeters = 6.0
+                    halfWidthM = ((width ?: 12.0) / 2.0).coerceIn(2.0, 40.0),
+                    halfDepthM = ((depth ?: 10.0) / 2.0).coerceIn(2.0, 40.0),
+                    heightMeters = (heightTag ?: levels?.times(3.0) ?: if (isBuilding) 6.0 else 6.0).coerceIn(3.0, 120.0)
                 )
             }
         } catch (_: Exception) {

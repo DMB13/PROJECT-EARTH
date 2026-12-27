@@ -82,11 +82,12 @@ import com.example.geo.DetailLevel
 import com.example.geo.EnuCoord
 import com.example.geo.Geodesy
 import com.example.geo.GeodeticCoord
+import com.example.geo.TravelMode
 import com.example.geo.KayangaDataset
 import com.example.geo.OpenWorldMission
 import com.example.geo.WorldBuilding
 import com.example.society.DoubleEntryLedger
-import com.example.ui.components.EarthSimulationCanvas
+import com.example.ui.components.Earth3DWorldView
 import com.example.viewmodel.ProjectEarthUiState
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -110,6 +111,8 @@ fun WorldScreen(
     onEnterOrExitBuilding: () -> Unit,
     onToggleVehicle: () -> Unit,
     onToggleAircraft: () -> Unit,
+    onSetTravelMode: (TravelMode) -> Unit,
+    onSpawnTestEntities: () -> Unit,
     onAdjustFlight: (Double, Double, Double) -> Unit,
     onToggleSprint: () -> Unit,
     onTriggerJump: () -> Unit,
@@ -123,6 +126,7 @@ fun WorldScreen(
     var showInventorySheet by remember { mutableStateOf(false) }
     var showMissionAndRouteSheet by remember { mutableStateOf(false) }
     var dismissedPinCoord by remember { mutableStateOf<GeodeticCoord?>(null) }
+    var mapTileError by remember { mutableStateOf<String?>(null) }
 
     val player = state.activeCharacter
     val playerCoord = player?.position ?: state.cameraCoord
@@ -145,32 +149,45 @@ fun WorldScreen(
     val playerTzs = state.ledger.balanceOf(DoubleEntryLedger.PLAYER_ACC_ID)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-Viewport Real-World Map Open-World Canvas
-        EarthSimulationCanvas(
+        // 1. Native OpenGL 3D world with real map tiles as the ground texture
+        Earth3DWorldView(
             cameraCoord = state.cameraCoord,
             cameraZoom = state.cameraZoom,
             mapLayer = state.mapLayer,
             player = player,
             residents = state.residents,
-            vehicles = state.vehicles,
+            vehicles = state.vehicles + state.globalVehicles,
+            globalNpcs = state.globalNpcs,
             osmBuildings = state.osmBuildings,
             activeRoute = state.activeRoute,
-            activeMission = activeMission,
-            walkPathHistory = state.walkPathHistory,
-            clock = state.clock,
-            weather = state.weather,
-            performanceProfile = state.accessibility.performanceProfile,
-            isFirstPerson = state.isFirstPerson,
+            mission = activeMission,
             selectedCoord = state.selectedCoord,
+            walkPath = state.walkPathHistory,
             aircraft = state.aircraft,
+            isFirstPerson = state.isFirstPerson,
             isJumping = state.isJumping,
             onPanDelta = onPanDelta,
             onZoomDelta = onAdjustZoom,
+            onTileError = { mapTileError = it },
             onTapCoordinate = { coord ->
                 dismissedPinCoord = null
                 onTapCoordinate(coord)
             }
         )
+        mapTileError?.let { message ->
+            Surface(
+                color = Color(0xE6B91C1C),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 82.dp, start = 12.dp, end = 12.dp)
+            ) {
+                Text(
+                    text = message,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
 
         // 2. Top Floating Open-World Game HUD
         Column(
@@ -205,7 +222,7 @@ fun WorldScreen(
                         Icon(Icons.Filled.Search, contentDescription = "Search World Map", tint = MaterialTheme.colorScheme.primary)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Explore Earth • ${state.mapLayer.label}",
+                                text = "Explore Earth • 3D ${state.mapLayer.label}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
@@ -246,6 +263,36 @@ fun WorldScreen(
                             )
                         }
                     }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                TravelMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = state.travelMode == mode,
+                        onClick = { onSetTravelMode(mode) },
+                        label = { Text(mode.label) },
+                        modifier = Modifier.testTag("travel_mode_${mode.name.lowercase()}")
+                    )
+                }
+                AssistChip(
+                    onClick = onSpawnTestEntities,
+                    label = { Text("NPCs ${state.globalNpcs.size}") },
+                    modifier = Modifier.testTag("spawn_test_entities_btn")
+                )
+                if (state.travelMode == TravelMode.VEHICLE) {
+                    val vehicle = (state.vehicles + state.globalVehicles)
+                        .firstOrNull { it.id == player?.ridingVehicleId }
+                    Text(
+                        text = "${((vehicle?.speedMps ?: 0.0) * 3.6).toInt()} km/h • Fuel ${vehicle?.fuelPercent ?: 0}%",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
                 }
             }
 
@@ -437,8 +484,7 @@ fun WorldScreen(
             // Bottom Control Deck: Aircraft Flight Deck OR Ground Joystick + Action Cluster
             if (state.aircraft.isActive) {
                 val ac = state.aircraft
-                val groundElev = KayangaDataset.sampleElevationMeters(ac.position)
-                val aglM = (ac.position.elevationMeters - groundElev).coerceAtLeast(0.0).toInt()
+                val aglM = ac.groundAglMeters().toInt()
                 val speedKmh = (ac.airspeedMps * 3.6).toInt()
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60B1822)),
@@ -462,7 +508,13 @@ fun WorldScreen(
                             )
                         }
                         Text(
-                            text = "MSL %.0fm • V/S %+.1f m/s • Wind %.0f km/h".format(ac.position.elevationMeters, ac.verticalSpeedMps, state.weather.windSpeedKmh),
+                            text = "MSL %.0fm • V/S %+.1f m/s • Bank %+.0f° • Flown %.2f km • Wind %.0f km/h".format(
+                                ac.position.elevationMeters,
+                                ac.verticalSpeedMps,
+                                ac.bankAngleDeg,
+                                ac.distanceKm,
+                                state.weather.windSpeedKmh
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -586,7 +638,7 @@ fun WorldScreen(
             // Attribution bar
             Surface(color = Color(0xAA070E14), shape = RoundedCornerShape(8.dp)) {
                 Text(
-                    text = "${state.mapLayer.attribution} • Copernicus GLO-30 • WGS84",
+                    text = "${state.mapLayer.attribution} • WGS84 • 3D World",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF94A3B8),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

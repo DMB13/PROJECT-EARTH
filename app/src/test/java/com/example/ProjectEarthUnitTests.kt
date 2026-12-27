@@ -10,6 +10,7 @@ import com.example.geo.AircraftState
 import com.example.geo.DetailLevel
 import com.example.geo.Geodesy
 import com.example.geo.GeodeticCoord
+import com.example.geo.GlobalPlayTestSpawner
 import com.example.geo.KayangaDataset
 import com.example.geo.OpenWorldMissionCatalog
 import com.example.geo.WebMercator
@@ -210,6 +211,34 @@ class ProjectEarthUnitTests {
         assertTrue(after.flightPath.isNotEmpty())
         val distMoved = Geodesy.haversineMeters(initial.position, after.position)
         assertTrue("Expected aircraft flight movement >= 250m, got $distMoved", distMoved >= 250.0)
+        assertTrue(after.distanceKm > 0.25)
+    }
+
+    @Test
+    fun `global play-test vehicles and NPCs spawn and roam at arbitrary world coordinates`() {
+        val tokyo = GeodeticCoord(35.6762, 139.6503, 40.0)
+        val vehicles = GlobalPlayTestSpawner.spawnVehiclesAround(tokyo)
+        val npcs = GlobalPlayTestSpawner.spawnNpcsAround(tokyo)
+
+        assertEquals(2, vehicles.size)
+        assertTrue(vehicles.all { Geodesy.haversineMeters(tokyo, it.resolvedPosition()) < 50.0 })
+        assertEquals(6, npcs.size)
+        assertTrue(npcs.all { Geodesy.haversineMeters(tokyo, it.position) < 30.0 })
+
+        val moved = GlobalPlayTestSpawner.stepNpcs(npcs, 0.35)
+        assertTrue(moved.zip(npcs).all { (next, previous) ->
+            Geodesy.haversineMeters(next.position, previous.position) > 0.0
+        })
+        assertEquals(40.0, KayangaDataset.sampleElevationMeters(tokyo), 0.001)
+
+        val aircraft = AircraftState(
+            isActive = true,
+            position = tokyo.copy(elevationMeters = 460.0),
+            groundElevationMeters = 40.0,
+            airspeedMps = 60.0
+        ).stepFlight(seconds = 1.0)
+        assertEquals(460.0, aircraft.position.elevationMeters, 0.1)
+        assertEquals(420.0, aircraft.groundAglMeters(), 0.1)
     }
 
     @Test

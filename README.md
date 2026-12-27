@@ -10,13 +10,27 @@ Authentication, App Check, Firestore, and Firebase AI Logic.
 ## Features
 
 - WGS84 geodetic coordinates, ECEF and local ENU conversions
-- Kayanga-centered world data and Web Mercator tile projection
+- Native OpenGL ES 3D open world with real-world satellite tiles, perspective
+  terrain, 3D characters, vehicles, aircraft, buildings, and NPCs
+- Global place search and street/topographic/satellite ground-map layers
+- Playable on-foot, car/motorbike, and aircraft modes at the player's current
+  real-world map location
+- Global test vehicles and roaming NPCs, with aircraft flight distance and bank
+  telemetry
+- Kayanga-centered local simulation data and Web Mercator tile projection
 - Character profiles and appearance presets with neutral capability rules
 - 12 seeded autonomous residents with memory and daily routines
 - Double-entry TZS ledger with idempotent transactions
 - World clock, weather, incidents, economy simulation, and aircraft movement
 - Tanzania/Karagwe legal stages, witness observations, and appeals
 - English and Swahili language support
+
+The World screen provides Foot, Car, and Plane mode chips in a perspective 3D
+scene. Satellite imagery is the default terrain texture. Car mode boards a
+nearby vehicle or spawns one for testing; the NPC chip adds roaming characters
+and test vehicles at the current location. Aircraft travel and map entities use
+WGS84 coordinates globally. The global 3D terrain surface is textured with
+real-world map tiles; detailed elevation remains modeled only around Kayanga.
 
 ## Requirements
 
